@@ -2,7 +2,7 @@
 
 Banner, interstitial, rewarded, app open, native and icon ads, consent, remote config, events, revenue reporting and paywalls from a Unity game, through the same AppsKit v10 engine the native apps use.
 
-- **Version:** `10.0.4.6`
+- **Version:** `10.0.4.7`
 - **Unity:** 2022.3 or newer (tested with 6000.x), Android and iOS build support installed
 - **Android:** Minimum API level 26 or higher. **iOS:** 15.0 or higher, Mac with Xcode 15+ and CocoaPods
 
@@ -10,7 +10,7 @@ Banner, interstitial, rewarded, app open, native and icon ads, consent, remote c
 
 ## 1. Get the package
 
-Download `AppsKit-0.1.0-sdk10.0.4.6.unitypackage` from the release page:
+Download `AppsKit-0.1.0-sdk10.0.4.7.unitypackage` from the release page:
 `https://github.com/Pentabit-Labs-LLC/appskitsdk-unity/releases/latest`
 
 Import it: *Assets > Import Package > Custom Package*. (A `.tgz` of the same content is attached to the release for *Package Manager > Add package from tarball*.)
@@ -38,6 +38,7 @@ The package already contains the Android library, the iOS frameworks and the C# 
    { "admobAppId": "ca-app-pub-XXXX~YYYY", "trackingUsageDescription": "Your text for the ATT prompt", "skAdNetworkIds": ["abc123.skadnetwork"] }
    ```
    Without `admobAppId` the build uses Google's test app id (set it before a release build).
+4. The iOS post-build step also sets `CADisableMinimumFrameDurationOnPhone` to `true` in `Info.plist`. The SDK draws some ads (Pentabit native and icon ads) and its own paywalls with Compose, and Compose aborts the app on an iPhone when this key is missing. With an older package (10.0.4.6 or earlier) add the key yourself in your own post-build step.
 4. Assets > External Dependency Manager > iOS Resolver: leave *Podfile Generation* and *Automatic Pod Installation* on.
 5. Build for iOS, open **Unity-iPhone.xcworkspace** (not the `.xcodeproj`) in Xcode, select your team, run on a real iPhone.
 
@@ -137,4 +138,5 @@ Logs: `adb logcat -s AppsKitUnity AKS_INIT AKS_ADS Unity` (Android); Xcode conso
 | `Initialize` returns false | Missing Remote Config JSON, wrong Firebase project, no internet on the first launch |
 | Every show returns `NoAd` / `Skipped` | Placement not enabled in the JSON, nothing loaded yet, or consent not given |
 | iOS app closes at launch, `Library not loaded` | A dynamic pod is missing from the app target (section 2, iOS) |
+| iOS app aborts (SIGABRT) the first time a native, icon ad or paywall is shown; the crash stack names `PlistSanityCheck` | `CADisableMinimumFrameDurationOnPhone` is missing from `Info.plist`: use package 10.0.4.7 or later, or set the key to `true` yourself |
 | Rewarded returns `NoAd` | It was not loaded first: call `LoadRewarded(key)` after init and after every show |
