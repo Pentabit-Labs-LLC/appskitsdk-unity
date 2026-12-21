@@ -2,7 +2,7 @@
 
 Banner, interstitial, rewarded, app open, native and icon ads, consent, remote config, events, revenue reporting and paywalls from a Unity game, through the same AppsKit v10 engine the native apps use.
 
-- **Version:** `10.0.4.5`
+- **Version:** `10.0.4.6`
 - **Unity:** 2022.3 or newer (tested with 6000.x), Android and iOS build support installed
 - **Android:** Minimum API level 26 or higher. **iOS:** 15.0 or higher, Mac with Xcode 15+ and CocoaPods
 
@@ -10,7 +10,7 @@ Banner, interstitial, rewarded, app open, native and icon ads, consent, remote c
 
 ## 1. Get the package
 
-Download `AppsKit-0.1.0-sdk10.0.4.5.unitypackage` from the release page:
+Download `AppsKit-0.1.0-sdk10.0.4.6.unitypackage` from the release page:
 `https://github.com/Pentabit-Labs-LLC/appskitsdk-unity/releases/latest`
 
 Import it: *Assets > Import Package > Custom Package*. (A `.tgz` of the same content is attached to the release for *Package Manager > Add package from tarball*.)
