@@ -2,7 +2,7 @@
 
 Banner, interstitial, rewarded, app open, native and icon ads, consent, remote config, events, revenue reporting and paywalls from a Unity game, through the same AppsKit v10 engine the native apps use.
 
-- **Version:** `10.0.4.7`
+- **Version:** `10.1.0.2`
 - **Unity:** 2022.3 or newer (tested with 6000.x), Android and iOS build support installed
 - **Android:** Minimum API level 26 or higher. **iOS:** 15.0 or higher, Mac with Xcode 15+ and CocoaPods
 
@@ -10,7 +10,7 @@ Banner, interstitial, rewarded, app open, native and icon ads, consent, remote c
 
 ## 1. Get the package
 
-Download `AppsKit-0.1.0-sdk10.0.4.7.unitypackage` from the release page:
+Download `AppsKit-0.1.0-sdk10.1.0.2.unitypackage` from the release page:
 `https://github.com/Pentabit-Labs-LLC/appskitsdk-unity/releases/latest`
 
 Import it: *Assets > Import Package > Custom Package*. (A `.tgz` of the same content is attached to the release for *Package Manager > Add package from tarball*.)
@@ -27,7 +27,10 @@ The package already contains the Android library, the iOS frameworks and the C# 
 1. Player Settings > Android: Minimum API Level **26+**, Target API Level **37 or the highest your Unity allows** (the SDK's libraries need to compile against Android API 37). Tick **Custom Main Gradle Template** and **Custom Gradle Properties Template**; in the properties template keep `android.useAndroidX=true` and `android.enableJetifier=true` (Assets > External Dependency Manager > Android Resolver > Settings can patch these).
 2. Put your Firebase file at `Assets/google-services.json` (same package name as the game). The plugin turns it into Android resources before each build, so you do not need the google-services Gradle plugin.
 3. Assets > External Dependency Manager > Android Resolver > **Force Resolve**.
-4. If the game uses Adjust, AppsFlyer or Solar Engine through the SDK, enable them in the portal JSON; the libraries are already listed in `Editor/AppsKitDependencies.xml`.
+4. Add your AdMob app id to the Android manifest (for example in an Android library folder under `Assets/Plugins/Android/<name>.androidlib/AndroidManifest.xml`): `<application><meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY"/></application>`. Without it the consent form (UMP) fails and ads can fail at once.
+5. If the game uses Adjust, AppsFlyer or Solar Engine through the SDK, enable them in the portal JSON; the libraries are already listed in `Editor/AppsKitDependencies.xml`.
+
+Server-drawn designs (`type: "aks"` for a native ad or a paywall) are not used in Unity: the SDK reads such a block as `type: "local"`. A native ad uses the built-in layout chosen by `native_id` (1 small, 2 medium, 3 list), and a paywall opens your own screen (`RegisterPaywall` / `RegisterDefaultPaywall`).
 
 ### iOS
 
@@ -118,6 +121,67 @@ The package exposes the same functions the native SDKs have: load and preload wi
 
 The SDK runs Google's consent form (UMP) at start. On iOS the tracking-permission prompt is shown before it.
 
+### No internet and ad blocker
+
+Two switches in the remote JSON, `IS_INTERNET_CONNECTIVITY_CHECK_ENABLED` and `IS_BLOCK_AD_GUARD_CHECK_ENABLED`, make the SDK check for a working internet connection and for an ad blocker (including a DNS that blocks ad domains). The SDK checks at start, and again when the connection changes, when the app returns to the foreground and while the app is blocked.
+
+- **iOS:** the SDK shows its own red banner at the top and swallows every touch while there is no internet or an ad blocker is active. It disappears by itself when the check passes. Nothing to add in the game.
+- **Android:** the Unity package does not draw a screen yet, so the game shows its own popup (below). Use the code below on Android only (`#if UNITY_ANDROID`), otherwise iOS shows two warnings.
+
+- `AppsKit.GateBlockReason` returns `"no_internet"`, `"ad_blocker"` or `null` (nothing blocks ads, or the SDK is not ready yet).
+- `AppsKit.RecheckGate()` runs the check again. Call it from the popup's Retry button. The answer is not instant (an ad blocker is confirmed by two checks a few seconds apart), so keep showing "Checking..." and read `GateBlockReason` again.
+- The SDK does not stop ad requests while a reason is set. The popup is what blocks the player, so it must cover the screen and not be closable.
+- Players with ads removed (Pro) are never blocked.
+- The built app needs the `INTERNET` and `ACCESS_NETWORK_STATE` permissions in its Android manifest.
+
+For Android, put this on an object in your first scene (add `DontDestroyOnLoad` if your scenes change). `panel` is a full-screen UI panel that blocks touches, `message` its text and `retryButton` its button:
+
+```csharp
+using Pentabit.AppsKit;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class AdsGatePopup : MonoBehaviour
+{
+    [SerializeField] GameObject panel;
+    [SerializeField] Text message;
+    [SerializeField] Button retryButton;
+
+    string _shown = "?";   // what the popup shows now; "?" forces the first update
+    float _nextPoll;
+
+    void Awake()
+    {
+        panel.SetActive(false);
+        retryButton.onClick.AddListener(() =>
+        {
+            message.text = "Checking...";
+            _shown = "?";               // the next poll refreshes the popup, even if nothing changed
+            AppsKit.RecheckGate();
+        });
+    }
+
+    void Update()
+    {
+        if (Time.unscaledTime < _nextPoll) return;
+        _nextPoll = Time.unscaledTime + 1f;           // once a second is enough
+        if (!AppsKit.IsReady) return;
+
+        string reason = AppsKit.GateBlockReason;      // "no_internet", "ad_blocker" or null
+        if (reason == _shown) return;
+        _shown = reason;
+
+        panel.SetActive(reason != null);
+        if (reason == "no_internet")
+            message.text = "No internet connection. Please connect and try again.";
+        else if (reason == "ad_blocker")
+            message.text = "An ad blocker was detected. Please turn it off to continue.";
+    }
+}
+```
+
+Use `TMP_Text` instead of `Text` if the project uses TextMesh Pro.
+
 ---
 
 ## 4. Build and run
@@ -137,6 +201,7 @@ Logs: `adb logcat -s AppsKitUnity AKS_INIT AKS_ADS Unity` (Android); Xcode conso
 | Gradle `checkAarMetadata`, "requires ... Android APIs 37" | Raise Target API Level to 37; if your Unity cannot go that high, update Unity |
 | `Initialize` returns false | Missing Remote Config JSON, wrong Firebase project, no internet on the first launch |
 | Every show returns `NoAd` / `Skipped` | Placement not enabled in the JSON, nothing loaded yet, or consent not given |
+| Consent warning about a missing application ID, or every ad fails at once (Android) | The `com.google.android.gms.ads.APPLICATION_ID` meta-data is missing from the manifest (section 2, Android, step 4) |
 | iOS app closes at launch, `Library not loaded` | A dynamic pod is missing from the app target (section 2, iOS) |
-| iOS app aborts (SIGABRT) the first time a native, icon ad or paywall is shown; the crash stack names `PlistSanityCheck` | `CADisableMinimumFrameDurationOnPhone` is missing from `Info.plist`: use package 10.0.4.7 or later, or set the key to `true` yourself |
+| iOS app aborts (SIGABRT) the first time a native, icon ad or paywall is shown; the crash stack names `PlistSanityCheck` | `CADisableMinimumFrameDurationOnPhone` is missing from `Info.plist`: use package 10.1.0.1 or later, or set the key to `true` yourself |
 | Rewarded returns `NoAd` | It was not loaded first: call `LoadRewarded(key)` after init and after every show |
